@@ -1,0 +1,300 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تفاصيل الخدمة | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main class="container" style="padding: 36px 0 56px;">
+
+    <div
+      class="card"
+      id="detailsCard"
+      style="max-width: 780px; margin: 0 auto; padding: 28px;"
+    >
+      <p class="desc">جاري تحميل تفاصيل الخدمة...</p>
+    </div>
+
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+
+      <span>© 2026 منصة الخدمات الطلابية</span>
+
+      <a
+        href="request-service.html"
+        style="color: var(--primary); font-weight: 700;"
+      >
+        الانتقال إلى طلب خدمة ←
+      </a>
+
+    </div>
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script type="module">
+
+    import { auth } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      getServiceById
+    } from "./store.js";
+
+    const detailsCard = document.getElementById("detailsCard");
+
+    // انتظار حالة تسجيل الدخول
+    function waitForAuth() {
+
+      return new Promise(resolve => {
+
+        const unsubscribe = onAuthStateChanged(auth, user => {
+
+          unsubscribe();
+
+          resolve(user);
+
+        });
+
+      });
+
+    }
+
+    // إنشاء عنصر نصي آمن
+    function createElement(tag, className, text) {
+
+      const element = document.createElement(tag);
+
+      if (className) {
+        element.className = className;
+      }
+
+      element.textContent = text ?? "";
+
+      return element;
+
+    }
+
+    // عرض تفاصيل الخدمة
+    function renderDetails(service) {
+
+      detailsCard.replaceChildren();
+
+      const top = document.createElement("div");
+      top.className = "card-top";
+
+      top.appendChild(
+        createElement("span", "badge", service.category)
+      );
+
+      top.appendChild(
+        createElement(
+          "span",
+          "rating",
+          `★ ${Number(service.rating || 0).toFixed(1)}`
+        )
+      );
+
+      const title = createElement(
+        "h1",
+        "",
+        service.title
+      );
+
+      title.style.fontSize = "1.7rem";
+      title.style.marginTop = "8px";
+
+      const description = createElement(
+        "p",
+        "desc",
+        service.description
+      );
+
+      description.style.fontSize = "1.02rem";
+      description.style.color = "#334155";
+
+      const price = createElement(
+        "div",
+        "price",
+        `السعر: ${Number(service.price || 0)} ج.م`
+      );
+
+      price.style.fontSize = "1.35rem";
+
+      // معلومات مقدم الخدمة
+      const contactBox = document.createElement("div");
+
+      contactBox.style.background = "var(--primary-soft)";
+      contactBox.style.border = "1px solid var(--border)";
+      contactBox.style.borderRadius = "12px";
+      contactBox.style.padding = "18px";
+
+      const contactTitle = createElement(
+        "h3",
+        "",
+        "معلومات التواصل مع مقدم الخدمة"
+      );
+
+      contactTitle.style.marginBottom = "8px";
+      contactTitle.style.color = "var(--primary)";
+
+      const provider = document.createElement("p");
+
+      const providerLabel = document.createElement("strong");
+      providerLabel.textContent = "الاسم: ";
+
+      provider.append(
+        providerLabel,
+        document.createTextNode(service.provider || "غير محدد")
+      );
+
+      const email = document.createElement("p");
+      email.style.marginTop = "4px";
+
+      const emailLabel = document.createElement("strong");
+      emailLabel.textContent = "البريد الإلكتروني: ";
+
+      email.append(
+        emailLabel,
+        document.createTextNode(service.contactEmail || "غير متاح")
+      );
+
+      const phone = document.createElement("p");
+      phone.style.marginTop = "4px";
+
+      const phoneLabel = document.createElement("strong");
+      phoneLabel.textContent = "الهاتف / واتساب: ";
+
+      phone.append(
+        phoneLabel,
+        document.createTextNode(service.contactPhone || "غير متاح")
+      );
+
+      contactBox.append(
+        contactTitle,
+        provider,
+        email,
+        phone
+      );
+
+      // الأزرار
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+      actions.style.marginTop = "10px";
+
+      const requestLink = document.createElement("a");
+
+      requestLink.href =
+        `request-service.html?id=${encodeURIComponent(service.id)}`;
+
+      requestLink.className = "btn btn-primary";
+      requestLink.textContent = "اطلب الخدمة الآن";
+
+      const backLink = document.createElement("a");
+
+      backLink.href = "services.html";
+      backLink.className = "btn btn-outline";
+      backLink.textContent = "العودة للخدمات";
+
+      actions.append(requestLink, backLink);
+
+      detailsCard.append(
+        top,
+        title,
+        description,
+        price,
+        contactBox,
+        actions
+      );
+
+    }
+
+    // عرض رسالة الخطأ
+    function showMessage(message) {
+
+      detailsCard.replaceChildren(
+        createElement("h3", "", message)
+      );
+
+      const backLink = document.createElement("a");
+
+      backLink.href = "services.html";
+      backLink.className = "btn btn-outline";
+      backLink.style.marginTop = "20px";
+      backLink.textContent = "العودة إلى الخدمات";
+
+      detailsCard.appendChild(backLink);
+
+    }
+
+    // تشغيل الصفحة
+    async function initializePage() {
+
+      const user = await waitForAuth();
+
+      if (!user) {
+
+        location.replace("auth.html");
+
+        return;
+      }
+
+      if (typeof window.renderNavbar === "function") {
+
+        window.renderNavbar("services");
+
+      }
+
+      const id = new URLSearchParams(
+        window.location.search
+      ).get("id");
+
+      if (!id) {
+
+        showMessage("لم يتم تحديد الخدمة المطلوبة.");
+
+        return;
+      }
+
+      try {
+
+        const service = await getServiceById(id);
+
+        if (!service) {
+
+          showMessage("عذرًا، هذه الخدمة غير موجودة.");
+
+          return;
+        }
+
+        renderDetails(service);
+
+      } catch (error) {
+
+        console.error("Service details error:", error);
+
+        showMessage("حدث خطأ أثناء تحميل تفاصيل الخدمة.");
+
+      }
+
+    }
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>

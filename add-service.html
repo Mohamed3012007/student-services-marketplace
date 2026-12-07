@@ -1,0 +1,325 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إضافة خدمة جديدة | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main class="container">
+
+    <div class="form-card">
+
+      <h2 style="text-align: center; margin-bottom: 18px;">
+        إضافة خدمة طلابية جديدة
+      </h2>
+
+      <p id="pageMessage" style="text-align:center; margin-bottom:15px;"></p>
+
+      <form id="addServiceForm" hidden>
+
+        <div class="input-group">
+          <label for="serviceTitle">عنوان الخدمة</label>
+          <input
+            type="text"
+            id="serviceTitle"
+            placeholder="مثال: دروس خصوصية أو تصميم شعار"
+            required
+            maxlength="120"
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="serviceCategory">اختر الفئة</label>
+
+          <select id="serviceCategory" required>
+            <option value="دروس خصوصية">دروس خصوصية</option>
+            <option value="تصميم جرافيك">تصميم جرافيك</option>
+            <option value="طباعة">طباعة</option>
+            <option value="البرمجة والتطوير">البرمجة والتطوير</option>
+            <option value="التسويق الرقمي">التسويق الرقمي</option>
+            <option value="الكتابة والترجمة">الكتابة والترجمة</option>
+          </select>
+        </div>
+
+        <div class="input-group">
+          <label for="providerName">اسم مقدم الخدمة</label>
+          <input
+            type="text"
+            id="providerName"
+            required
+            maxlength="100"
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="contactPhone">رقم التواصل / واتساب</label>
+          <input
+            type="tel"
+            id="contactPhone"
+            placeholder="010xxxxxxxx"
+            required
+            maxlength="20"
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="servicePrice">السعر (ج.م)</label>
+          <input
+            type="number"
+            id="servicePrice"
+            min="1"
+            step="0.01"
+            required
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="serviceDesc">وصف الخدمة</label>
+          <textarea
+            id="serviceDesc"
+            rows="4"
+            required
+            maxlength="2000"
+          ></textarea>
+        </div>
+
+        <button
+          type="submit"
+          id="submitButton"
+          class="btn btn-primary"
+          style="width: 100%;"
+        >
+          حفظ ونشر الخدمة
+        </button>
+
+      </form>
+
+      <div id="resultMessage" style="margin-top:18px;"></div>
+
+    </div>
+
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+
+      <span>© 2026 منصة الخدمات الطلابية</span>
+
+      <a
+        href="services.html"
+        style="color: var(--primary); font-weight: 700;"
+      >
+        العودة للخدمات ←
+      </a>
+
+    </div>
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script type="module">
+
+    import { auth } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      requireAdmin,
+      addNewService
+    } from "./store.js";
+
+    const form = document.getElementById("addServiceForm");
+
+    const pageMessage = document.getElementById("pageMessage");
+    const resultMessage = document.getElementById("resultMessage");
+
+    const submitButton = document.getElementById("submitButton");
+
+    const providerName = document.getElementById("providerName");
+    const contactPhone = document.getElementById("contactPhone");
+
+    let adminUser = null;
+
+    function waitForAuth() {
+
+      return new Promise(resolve => {
+
+        const unsubscribe = onAuthStateChanged(auth, user => {
+
+          unsubscribe();
+          resolve(user);
+
+        });
+
+      });
+
+    }
+
+    function showMessage(element, message, success = false) {
+
+      element.textContent = message;
+
+      element.style.color = success ? "#0d4d44" : "#991b1b";
+
+      element.style.background = success ? "#e6f3f1" : "#fee2e2";
+
+      element.style.padding = "12px";
+      element.style.borderRadius = "10px";
+      element.style.textAlign = "center";
+
+    }
+
+    async function initializePage() {
+
+      const user = await waitForAuth();
+
+      if (!user) {
+
+        location.replace("auth.html");
+        return;
+
+      }
+
+      // التحقق من صلاحية الأدمن من خلال UID
+      try {
+
+        adminUser = requireAdmin();
+
+      } catch (error) {
+
+        console.error(error);
+        return;
+
+      }
+
+      if (typeof window.renderNavbar === "function") {
+
+        window.renderNavbar("add-service");
+
+      }
+
+      providerName.value = adminUser.displayName || "";
+
+      form.hidden = false;
+
+    }
+
+    form.addEventListener("submit", async function(event) {
+
+      event.preventDefault();
+
+      if (!adminUser || !auth.currentUser ||
+          auth.currentUser.uid !== adminUser.uid) {
+
+        showMessage(
+          resultMessage,
+          "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى."
+        );
+
+        return;
+
+      }
+
+      const title =
+        document.getElementById("serviceTitle").value.trim();
+
+      const category =
+        document.getElementById("serviceCategory").value;
+
+      const provider =
+        providerName.value.trim();
+
+      const phone =
+        contactPhone.value.trim();
+
+      const price =
+        Number(document.getElementById("servicePrice").value);
+
+      const description =
+        document.getElementById("serviceDesc").value.trim();
+
+      if (!title || !category || !provider || !phone || !description) {
+
+        showMessage(resultMessage, "يرجى ملء جميع الحقول.");
+
+        return;
+
+      }
+
+      if (!Number.isFinite(price) || price <= 0) {
+
+        showMessage(resultMessage, "يرجى إدخال سعر صحيح أكبر من صفر.");
+
+        return;
+
+      }
+
+      submitButton.disabled = true;
+      submitButton.textContent = "جارٍ حفظ الخدمة...";
+
+      try {
+
+        await addNewService({
+
+          title,
+          category,
+          provider,
+          contactPhone: phone,
+          contactEmail: adminUser.email || "",
+          price,
+          description,
+          rating: 0,
+          featured: false
+
+        });
+
+        showMessage(
+          resultMessage,
+          "تمت إضافة الخدمة بنجاح!",
+          true
+        );
+
+        form.reset();
+
+        providerName.value = adminUser.displayName || "";
+
+        setTimeout(() => {
+
+          location.href = "services.html";
+
+        }, 1200);
+
+      } catch (error) {
+
+        console.error("Add service error:", error);
+
+        showMessage(
+          resultMessage,
+          "تعذر إضافة الخدمة. تحقق من اتصالك وصلاحيات حسابك، ثم حاول مرة أخرى."
+        );
+
+      } finally {
+
+        submitButton.disabled = false;
+        submitButton.textContent = "حفظ ونشر الخدمة";
+
+      }
+
+    });
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>

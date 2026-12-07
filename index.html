@@ -1,0 +1,402 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منصة الخدمات الطلابية | الرئيسية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main>
+    <div class="hero">
+      <div class="container hero-grid">
+
+        <div>
+          <h1>سوق الخدمات الطلابية — مهارات الطلاب في مكان واحد</h1>
+
+          <p>
+            منصة تجمع الطلاب لتقديم وطلب خدمات الدروس الخصوصية،
+            التصميم الجرافيكي، الطباعة، والبرمجة.
+          </p>
+
+          <form class="hero-search" id="heroSearch">
+            <input
+              type="text"
+              id="heroInput"
+              placeholder="ابحث عن خدمة... مثلاً: دروس، تصميم، طباعة، برمجة"
+            />
+
+            <button type="submit" class="btn btn-primary">
+              بحث
+            </button>
+          </form>
+        </div>
+
+        <div class="hero-stats">
+
+          <div class="stat-box">
+            <strong id="statServices">0</strong>
+            <span>خدمة متاحة</span>
+          </div>
+
+          <div class="stat-box">
+            <strong id="statProviders">0</strong>
+            <span>طالب مقدم خدمة</span>
+          </div>
+
+          <div class="stat-box">
+            <strong id="statRating">0.0 / 5</strong>
+            <span>متوسط التقييم</span>
+          </div>
+
+          <div class="stat-box">
+            <strong id="statRequests">قريبًا</strong>
+            <span>الطلبات النشطة</span>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <div class="container" style="padding-bottom: 52px;">
+
+      <div class="section-head">
+        <div>
+          <h2>الخدمات المميزة</h2>
+          <p class="desc">
+            أكثر الخدمات الطلابية طلباً وتقييماً
+          </p>
+        </div>
+
+        <a href="services.html" class="btn btn-outline">
+          عرض جميع الخدمات
+        </a>
+      </div>
+
+      <div class="services-grid" id="featuredGrid">
+        <p class="desc">جاري تحميل الخدمات...</p>
+      </div>
+
+      <div class="section-head" style="margin-top: 48px;">
+        <div>
+          <h2>كيف تعمل المنصة؟</h2>
+          <p class="desc">
+            ثلاث خطوات بسيطة للحصول على خدمتك
+          </p>
+        </div>
+      </div>
+
+      <div class="steps-grid">
+
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <h3>سجّل حسابك وأكّده</h3>
+          <p class="desc">
+            أنشئ حسابك الشخصي وأكّد الحساب لتتمكن من استخدام المنصة.
+          </p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <h3>اختر الخدمة وراجع التفاصيل</h3>
+          <p class="desc">
+            تصفح الخدمات والأسعار وبيانات التواصل مع مقدم الخدمة.
+          </p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <h3>أرسل طلبك أو رسالتك</h3>
+          <p class="desc">
+            تصل رسالتك وبيانات حسابك مباشرة إلى صندوق الأدمن فقط.
+          </p>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>
+        © 2026 منصة الخدمات الطلابية — Student Services Marketplace
+      </span>
+
+      <a
+        href="services.html"
+        style="color: var(--primary); font-weight: 700;"
+      >
+        الانتقال إلى صفحة الخدمات ←
+      </a>
+    </div>
+  </footer>
+
+  <!-- ملفات الموقع -->
+  <script src="nav.js"></script>
+
+  <!-- Firebase -->
+  <script type="module">
+
+    import { auth } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      getServices,
+      getPlatformStats
+    } from "./store.js";
+
+    // انتظار استعادة جلسة Firebase
+    function waitForAuth() {
+      return new Promise((resolve) => {
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+          unsubscribe();
+          resolve(user);
+        });
+      });
+    }
+
+    // إنشاء عنصر نصي آمن
+    function createTextElement(tag, className, value) {
+      const element = document.createElement(tag);
+
+      if (className) {
+        element.className = className;
+      }
+
+      element.textContent = value ?? "";
+
+      return element;
+    }
+
+    // عرض الخدمات المميزة
+    function renderServices(services) {
+
+      const grid = document.getElementById("featuredGrid");
+
+      grid.replaceChildren();
+
+      const featured = services.filter(service => service.featured);
+
+      const displayedServices = featured.length
+        ? featured
+        : services;
+
+      if (displayedServices.length === 0) {
+        grid.appendChild(
+          createTextElement(
+            "p",
+            "desc",
+            "لا توجد خدمات متاحة حاليًا."
+          )
+        );
+
+        return;
+      }
+
+      displayedServices.forEach(service => {
+
+        const card = document.createElement("article");
+        card.className = "card";
+
+        const cardContent = document.createElement("div");
+
+        const cardTop = document.createElement("div");
+        cardTop.className = "card-top";
+
+        cardTop.appendChild(
+          createTextElement(
+            "span",
+            "badge",
+            service.category
+          )
+        );
+
+        cardTop.appendChild(
+          createTextElement(
+            "span",
+            "rating",
+            `★ ${Number(service.rating || 0).toFixed(1)}`
+          )
+        );
+
+        cardContent.appendChild(cardTop);
+
+        const title = createTextElement(
+          "h3",
+          "",
+          service.title
+        );
+
+        title.style.marginTop = "10px";
+
+        cardContent.appendChild(title);
+
+        const description = createTextElement(
+          "p",
+          "desc",
+          service.description
+        );
+
+        description.style.marginTop = "6px";
+
+        cardContent.appendChild(description);
+
+        const provider = createTextElement(
+          "p",
+          "provider",
+          `مقدم الخدمة: ${service.provider || "غير محدد"}`
+        );
+
+        provider.style.marginTop = "10px";
+
+        cardContent.appendChild(provider);
+
+        const footer = document.createElement("div");
+        footer.className = "card-footer";
+
+        footer.appendChild(
+          createTextElement(
+            "span",
+            "price",
+            `${Number(service.price || 0)} ج.م`
+          )
+        );
+
+        const actions = document.createElement("div");
+        actions.className = "card-actions";
+
+        const detailsLink = document.createElement("a");
+
+        detailsLink.href =
+          `service-details.html?id=${encodeURIComponent(service.id)}`;
+
+        detailsLink.className = "btn btn-outline btn-sm";
+        detailsLink.textContent = "التفاصيل";
+
+        const requestLink = document.createElement("a");
+
+        requestLink.href =
+          `request-service.html?id=${encodeURIComponent(service.id)}`;
+
+        requestLink.className = "btn btn-primary btn-sm";
+        requestLink.textContent = "اطلب الآن";
+
+        actions.append(detailsLink, requestLink);
+
+        footer.appendChild(actions);
+
+        card.append(cardContent, footer);
+
+        grid.appendChild(card);
+
+      });
+    }
+
+    // تحميل إحصائيات الصفحة
+    function renderStats(services, stats) {
+
+      document.getElementById("statServices").textContent =
+        stats.totalServices;
+
+      const providers = new Set(
+        services
+          .map(service => service.provider)
+          .filter(Boolean)
+      );
+
+      document.getElementById("statProviders").textContent =
+        providers.size;
+
+      const ratedServices = services.filter(
+        service => Number(service.rating) > 0
+      );
+
+      const averageRating = ratedServices.length
+        ? ratedServices.reduce(
+            (total, service) => total + Number(service.rating),
+            0
+          ) / ratedServices.length
+        : 0;
+
+      document.getElementById("statRating").textContent =
+        `${averageRating.toFixed(1)} / 5`;
+
+      // إحصائيات الطلبات سنضيفها بعد ربط الطلبات بـ Firestore
+      document.getElementById("statRequests").textContent =
+        "قريبًا";
+    }
+
+    // البحث عن الخدمات
+    document.getElementById("heroSearch").addEventListener(
+      "submit",
+      function(event) {
+
+        event.preventDefault();
+
+        const query = document
+          .getElementById("heroInput")
+          .value.trim();
+
+        location.href =
+          `services.html?q=${encodeURIComponent(query)}`;
+
+      }
+    );
+
+    // تشغيل الصفحة
+    async function initializePage() {
+
+      const user = await waitForAuth();
+
+      if (!user) {
+        location.replace("auth.html");
+        return;
+      }
+
+      // شريط التنقل
+      if (typeof window.renderNavbar === "function") {
+        window.renderNavbar("index");
+      }
+
+      try {
+
+        const [services, stats] = await Promise.all([
+          getServices(),
+          getPlatformStats()
+        ]);
+
+        renderServices(services, stats);
+
+        renderStats(services, stats);
+
+      } catch (error) {
+
+        console.error("Firebase error:", error);
+
+        const grid = document.getElementById("featuredGrid");
+
+        grid.replaceChildren(
+          createTextElement(
+            "p",
+            "desc",
+            "حدث خطأ أثناء تحميل الخدمات. تأكد من اتصال Firebase وصلاحيات الحساب."
+          )
+        );
+
+      }
+    }
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>

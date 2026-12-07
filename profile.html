@@ -1,0 +1,842 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الملف الشخصي | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main class="container" style="padding: 32px 0 56px;">
+
+    <div
+      class="card"
+      id="profileHeader"
+      style="margin-bottom: 28px;"
+    >
+      <p class="desc">جاري تحميل بيانات الحساب...</p>
+    </div>
+
+    <!-- صندوق رسائل الأدمن -->
+    <section
+      id="adminInboxSection"
+      style="display:none; margin-bottom:36px;"
+    >
+
+      <div class="section-head">
+        <div>
+          <h2>صندوق رسائل الأدمن</h2>
+          <p class="desc">
+            الرسائل الواردة إلى إدارة المنصة
+          </p>
+        </div>
+      </div>
+
+      <div
+        class="services-grid"
+        id="adminMessagesGrid"
+      ></div>
+
+    </section>
+
+    <!-- الخدمات -->
+    <div class="section-head">
+
+      <div>
+        <h2>الخدمات المنشورة</h2>
+        <p class="desc">جميع الخدمات المتاحة في المنصة</p>
+      </div>
+
+      <a
+        id="addServiceLink"
+        href="add-service.html"
+        class="btn btn-primary btn-sm"
+        hidden
+      >
+        + أضف خدمة
+      </a>
+
+    </div>
+
+    <div
+      class="services-grid"
+      id="userServices"
+      style="margin-bottom:36px;"
+    ></div>
+
+    <!-- الطلبات -->
+    <div class="section-head">
+
+      <div>
+        <h2 id="requestsTitle">طلباتي</h2>
+        <p class="desc" id="requestsDescription">
+          سجل طلبات الخدمات
+        </p>
+      </div>
+
+    </div>
+
+    <div
+      class="services-grid"
+      id="userRequests"
+    ></div>
+
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+
+      <span>© 2026 منصة الخدمات الطلابية</span>
+
+      <a
+        href="about_us.html"
+        style="color: var(--primary); font-weight: 700;"
+      >
+        الانتقال إلى من نحن والأسئلة ←
+      </a>
+
+    </div>
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script type="module">
+
+    import { auth, db } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      query,
+      where,
+      updateDoc,
+      deleteDoc,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+    import {
+      getServices,
+      isAdmin,
+      logoutUser
+    } from "./store.js";
+
+    const header = document.getElementById("profileHeader");
+    const messagesGrid = document.getElementById("adminMessagesGrid");
+    const servicesGrid = document.getElementById("userServices");
+    const requestsGrid = document.getElementById("userRequests");
+
+    const adminInboxSection =
+      document.getElementById("adminInboxSection");
+
+    const addServiceLink =
+      document.getElementById("addServiceLink");
+
+    let currentUser = null;
+    let adminMode = false;
+
+    // انتظار تسجيل الدخول
+    function waitForAuth() {
+
+      return new Promise(resolve => {
+
+        const unsubscribe = onAuthStateChanged(auth, user => {
+
+          unsubscribe();
+          resolve(user);
+
+        });
+
+      });
+
+    }
+
+    // إنشاء عنصر نصي آمن
+    function createElement(tag, className, text) {
+
+      const element = document.createElement(tag);
+
+      if (className) {
+        element.className = className;
+      }
+
+      element.textContent = text ?? "";
+
+      return element;
+
+    }
+
+    // تحويل تاريخ Firebase إلى نص
+    function formatDate(value) {
+
+      if (!value) return "غير محدد";
+
+      let date;
+
+      if (typeof value.toDate === "function") {
+
+        date = value.toDate();
+
+      } else {
+
+        date = new Date(value);
+
+      }
+
+      if (Number.isNaN(date.getTime())) {
+
+        return String(value);
+
+      }
+
+      return date.toLocaleString("ar-EG");
+
+    }
+
+    // عرض رسالة فارغة
+    function showEmpty(container, message) {
+
+      container.replaceChildren();
+
+      const element = createElement(
+        "div",
+        "empty-state",
+        message
+      );
+
+      element.style.gridColumn = "1 / -1";
+
+      container.appendChild(element);
+
+    }
+
+    // تحميل الملف الشخصي
+    async function loadProfile() {
+
+      let profileData = {};
+
+      try {
+
+        const userRef = doc(db, "users", currentUser.uid);
+
+        const userSnapshot = await getDoc(userRef);
+
+        if (userSnapshot.exists()) {
+
+          profileData = userSnapshot.data();
+
+        }
+
+      } catch (error) {
+
+        console.error("Profile data error:", error);
+
+      }
+
+      const name =
+        currentUser.displayName ||
+        profileData.name ||
+        "مستخدم";
+
+      const email =
+        currentUser.email || "";
+
+      const roleLabel = adminMode
+        ? "أدمن (Admin)"
+        : "مستخدم عادي (User)";
+
+      const verificationLabel = adminMode
+        ? "حساب الإدارة"
+        : currentUser.emailVerified
+          ? "البريد الإلكتروني مؤكد"
+          : "البريد الإلكتروني غير مؤكد";
+
+      header.replaceChildren();
+
+      const top = document.createElement("div");
+
+      top.style.display = "flex";
+      top.style.justifyContent = "space-between";
+      top.style.alignItems = "center";
+      top.style.flexWrap = "wrap";
+      top.style.gap = "12px";
+
+      const info = document.createElement("div");
+
+      const title = document.createElement("h2");
+
+      title.appendChild(
+        document.createTextNode(name + " ")
+      );
+
+      const roleBadge = createElement(
+        "span",
+        "badge",
+        roleLabel
+      );
+
+      const verificationBadge = createElement(
+        "span",
+        "badge",
+        verificationLabel
+      );
+
+      title.append(roleBadge, verificationBadge);
+
+      const details = createElement(
+        "p",
+        "desc",
+        `البريد: ${email} | القسم: ${profileData.major || "-"} | الهاتف: ${profileData.phone || "-"}`
+      );
+
+      info.append(title, details);
+
+      const logoutButton = createElement(
+        "button",
+        "btn btn-danger btn-sm",
+        "تسجيل الخروج"
+      );
+
+      logoutButton.type = "button";
+
+      logoutButton.addEventListener("click", async () => {
+
+        if (!confirm("هل تريد تسجيل الخروج؟")) return;
+
+        logoutButton.disabled = true;
+
+        try {
+
+          await logoutUser();
+
+        } catch (error) {
+
+          console.error(error);
+
+          alert("تعذر تسجيل الخروج. حاول مرة أخرى.");
+
+          logoutButton.disabled = false;
+
+        }
+
+      });
+
+      top.append(info, logoutButton);
+
+      header.appendChild(top);
+
+    }
+
+    // تحميل الخدمات
+    async function loadServices() {
+
+      try {
+
+        const services = await getServices();
+
+        servicesGrid.replaceChildren();
+
+        if (!services.length) {
+
+          showEmpty(
+            servicesGrid,
+            "لا توجد خدمات منشورة حالياً."
+          );
+
+          return;
+
+        }
+
+        services.forEach(service => {
+
+          const card = document.createElement("article");
+          card.className = "card";
+
+          const content = document.createElement("div");
+
+          content.appendChild(
+            createElement(
+              "span",
+              "badge",
+              service.category || "غير مصنف"
+            )
+          );
+
+          const title = createElement(
+            "h3",
+            "",
+            service.title || "خدمة بدون عنوان"
+          );
+
+          title.style.marginTop = "8px";
+
+          const description = createElement(
+            "p",
+            "desc",
+            service.description || ""
+          );
+
+          content.append(title, description);
+
+          const footer = document.createElement("div");
+          footer.className = "card-footer";
+
+          footer.appendChild(
+            createElement(
+              "span",
+              "price",
+              `${Number(service.price || 0)} ج.م`
+            )
+          );
+
+          const link = document.createElement("a");
+
+          link.href =
+            `service-details.html?id=${encodeURIComponent(service.id)}`;
+
+          link.className = "btn btn-outline btn-sm";
+          link.textContent = "التفاصيل";
+
+          footer.appendChild(link);
+
+          card.append(content, footer);
+
+          servicesGrid.appendChild(card);
+
+        });
+
+      } catch (error) {
+
+        console.error("Services loading error:", error);
+
+        showEmpty(
+          servicesGrid,
+          "حدث خطأ أثناء تحميل الخدمات."
+        );
+
+      }
+
+    }
+
+    // تحميل طلبات الخدمات
+    async function loadRequests() {
+
+      try {
+
+        let requestsQuery;
+
+        const requestsCollection =
+          collection(db, "serviceRequests");
+
+        if (adminMode) {
+
+          requestsQuery = query(
+            requestsCollection,
+            orderBy("createdAt", "desc")
+          );
+
+          document.getElementById("requestsTitle").textContent =
+            "جميع طلبات الطلاب";
+
+          document.getElementById("requestsDescription").textContent =
+            "جميع الطلبات المسجلة في المنصة";
+
+        } else {
+
+          requestsQuery = query(
+            requestsCollection,
+            where("userId", "==", currentUser.uid)
+          );
+
+        }
+
+        const snapshot = await getDocs(requestsQuery);
+
+        requestsGrid.replaceChildren();
+
+        if (snapshot.empty) {
+
+          showEmpty(
+            requestsGrid,
+            "لا توجد طلبات مسجلة حتى الآن."
+          );
+
+          return;
+
+        }
+
+        const requests = snapshot.docs.map(item => ({
+          id: item.id,
+          ...item.data()
+        }));
+
+        if (!adminMode) {
+
+          requests.sort((a, b) => {
+
+            const dateA = a.createdAt?.toMillis?.() || 0;
+            const dateB = b.createdAt?.toMillis?.() || 0;
+
+            return dateB - dateA;
+
+          });
+
+        }
+
+        requests.forEach(request => {
+
+          const card = document.createElement("article");
+          card.className = "card";
+
+          const content = document.createElement("div");
+
+          content.appendChild(
+            createElement(
+              "span",
+              "badge",
+              request.category || "غير محدد"
+            )
+          );
+
+          const title = createElement(
+            "h3",
+            "",
+            request.serviceTitle || "طلب خدمة"
+          );
+
+          title.style.marginTop = "8px";
+
+          const details = createElement(
+            "p",
+            "desc",
+            request.details || ""
+          );
+
+          const student = adminMode
+            ? createElement(
+                "p",
+                "provider",
+                `الطالب: ${request.studentName || "غير محدد"} (${request.email || ""})`
+              )
+            : null;
+
+          const status = createElement(
+            "p",
+            "provider",
+            `حالة الطلب: ${request.status || "قيد المراجعة"}`
+          );
+
+          status.style.marginTop = "8px";
+
+          content.append(title, details);
+
+          if (student) {
+            content.appendChild(student);
+          }
+
+          content.appendChild(status);
+
+          const footer = document.createElement("div");
+          footer.className = "card-footer";
+
+          footer.appendChild(
+            createElement(
+              "span",
+              "desc",
+              formatDate(request.createdAt)
+            )
+          );
+
+          card.append(content, footer);
+
+          requestsGrid.appendChild(card);
+
+        });
+
+      } catch (error) {
+
+        console.error("Requests loading error:", error);
+
+        showEmpty(
+          requestsGrid,
+          "تعذر تحميل الطلبات. تحقق من قواعد Firestore."
+        );
+
+      }
+
+    }
+
+    // إنشاء بطاقة رسالة للأدمن
+    function createMessageCard(message) {
+
+      const card = document.createElement("article");
+      card.className = "card";
+
+      const content = document.createElement("div");
+
+      const top = document.createElement("div");
+      top.className = "card-top";
+
+      top.append(
+        createElement(
+          "span",
+          "badge",
+          message.type || "رسالة"
+        ),
+        createElement(
+          "span",
+          "desc",
+          message.read ? "مقروءة" : "جديدة"
+        )
+      );
+
+      const title = createElement(
+        "h3",
+        "",
+        message.subject || "رسالة بدون عنوان"
+      );
+
+      title.style.marginTop = "8px";
+
+      const body = createElement(
+        "p",
+        "desc",
+        message.body || ""
+      );
+
+      body.style.marginTop = "6px";
+      body.style.color = "var(--text)";
+
+      const sender = createElement(
+        "p",
+        "provider",
+        `المرسل: ${message.senderName || message.accountSnapshot?.name || "غير محدد"} (${message.senderEmail || message.accountSnapshot?.email || "لا يوجد بريد"})`
+      );
+
+      sender.style.marginTop = "10px";
+
+      content.append(top, title, body, sender);
+
+      const footer = document.createElement("div");
+      footer.className = "card-footer";
+
+      footer.appendChild(
+        createElement(
+          "span",
+          "desc",
+          formatDate(message.createdAt)
+        )
+      );
+
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+
+      if (!message.read) {
+
+        const readButton = createElement(
+          "button",
+          "btn btn-outline btn-sm",
+          "تعليم كمقروء"
+        );
+
+        readButton.type = "button";
+
+        readButton.addEventListener("click", async () => {
+
+          await updateMessageRead(message.id, readButton);
+
+        });
+
+        actions.appendChild(readButton);
+
+      }
+
+      const deleteButton = createElement(
+        "button",
+        "btn btn-danger btn-sm",
+        "حذف"
+      );
+
+      deleteButton.type = "button";
+
+      deleteButton.addEventListener("click", async () => {
+
+        await removeMessage(message.id, deleteButton);
+
+      });
+
+      actions.appendChild(deleteButton);
+
+      footer.appendChild(actions);
+
+      card.append(content, footer);
+
+      return card;
+
+    }
+
+    // تحميل صندوق رسائل الأدمن
+    async function loadAdminMessages() {
+
+      if (!adminMode) return;
+
+      adminInboxSection.style.display = "block";
+
+      try {
+
+        const messagesQuery = query(
+          collection(db, "adminMessages"),
+          orderBy("createdAt", "desc")
+        );
+
+        const snapshot = await getDocs(messagesQuery);
+
+        messagesGrid.replaceChildren();
+
+        if (snapshot.empty) {
+
+          showEmpty(
+            messagesGrid,
+            "لا توجد رسائل للأدمن حالياً."
+          );
+
+          return;
+
+        }
+
+        snapshot.docs.forEach(item => {
+
+          const message = {
+            id: item.id,
+            ...item.data()
+          };
+
+          messagesGrid.appendChild(
+            createMessageCard(message)
+          );
+
+        });
+
+      } catch (error) {
+
+        console.error("Admin messages error:", error);
+
+        showEmpty(
+          messagesGrid,
+          "تعذر تحميل الرسائل. تحقق من صلاحيات الأدمن وقواعد Firestore."
+        );
+
+      }
+
+    }
+
+    // تعليم الرسالة كمقروءة
+    async function updateMessageRead(id, button) {
+
+      if (!adminMode) return;
+
+      button.disabled = true;
+
+      try {
+
+        await updateDoc(
+          doc(db, "adminMessages", id),
+          { read: true }
+        );
+
+        await loadAdminMessages();
+
+      } catch (error) {
+
+        console.error(error);
+
+        alert("تعذر تحديث حالة الرسالة.");
+
+        button.disabled = false;
+
+      }
+
+    }
+
+    // حذف رسالة
+    async function removeMessage(id, button) {
+
+      if (!adminMode) return;
+
+      if (!confirm("هل تريد حذف هذه الرسالة؟")) return;
+
+      button.disabled = true;
+
+      try {
+
+        await deleteDoc(
+          doc(db, "adminMessages", id)
+        );
+
+        await loadAdminMessages();
+
+      } catch (error) {
+
+        console.error(error);
+
+        alert("تعذر حذف الرسالة.");
+
+        button.disabled = false;
+
+      }
+
+    }
+
+    // تشغيل الصفحة
+    async function initializePage() {
+
+      currentUser = await waitForAuth();
+
+      if (!currentUser) {
+
+        location.replace("auth.html");
+        return;
+
+      }
+
+      adminMode = isAdmin();
+
+      if (typeof window.renderNavbar === "function") {
+
+        window.renderNavbar("profile");
+
+      }
+
+      if (adminMode) {
+
+        addServiceLink.hidden = false;
+
+      }
+
+      await loadProfile();
+
+      await Promise.all([
+        loadServices(),
+        loadRequests(),
+        loadAdminMessages()
+      ]);
+
+    }
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>

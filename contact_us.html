@@ -1,0 +1,385 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تواصل معنا | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main>
+
+    <div class="page-header">
+      <h1>تواصل معنا</h1>
+    </div>
+
+    <div class="portal-card">
+
+      <div class="portal-card-body">
+
+        <h2>إرسال رسالة إلى إدارة المنصة</h2>
+
+        <p>
+          يمكنك إرسال استفسارك أو طلب الدعم الفني مباشرة إلى الأدمن.
+          سيتم إرفاق بيانات حسابك المسجل تلقائيًا.
+        </p>
+
+      </div>
+
+      <div class="portal-card-body">
+
+        <p><strong>البريد الإلكتروني:</strong> support@university.edu</p>
+        <p><strong>رقم الهاتف:</strong> +20 123 456 7890</p>
+        <p><strong>العنوان:</strong> University Campus, Alexandria, Egypt</p>
+        <p><strong>ساعات العمل:</strong> Sunday – Thursday, 9:00 AM – 3:00 PM</p>
+
+      </div>
+
+    </div>
+
+    <div class="form-card" style="max-width: 960px;">
+
+      <div
+        id="accountNotice"
+        style="background:var(--primary-soft); color:var(--primary); padding:12px; border-radius:10px; margin-bottom:14px; font-weight:700;"
+      >
+        جاري التحقق من الحساب...
+      </div>
+
+      <h2 style="margin-bottom:14px;">إرسال رسالة</h2>
+
+      <form id="contactForm" hidden>
+
+        <div class="input-group">
+
+          <label for="full-name">الاسم بالكامل</label>
+
+          <input
+            type="text"
+            id="full-name"
+            readonly
+          />
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="email">البريد الإلكتروني</label>
+
+          <input
+            type="email"
+            id="email"
+            readonly
+          />
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="subject">موضوع الرسالة</label>
+
+          <select id="subject" required>
+
+            <option value="استفسار عام">استفسار عام</option>
+            <option value="دعم فني">دعم فني</option>
+            <option value="خدمات أكاديمية">خدمات أكاديمية</option>
+            <option value="مشكلة في الحساب">مشكلة في الحساب</option>
+            <option value="شكوى أو اقتراح">شكوى أو اقتراح</option>
+
+          </select>
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="message">نص الرسالة</label>
+
+          <textarea
+            id="message"
+            rows="5"
+            placeholder="اكتب رسالتك هنا..."
+            required
+            maxlength="3000"
+          ></textarea>
+
+        </div>
+
+        <button
+          type="submit"
+          id="sendButton"
+          class="btn btn-primary"
+        >
+          إرسال الرسالة إلى الأدمن
+        </button>
+
+      </form>
+
+      <div
+        id="contactResult"
+        style="display:none; margin-top:14px; padding:12px; border-radius:10px; font-weight:700;"
+      ></div>
+
+    </div>
+
+  </main>
+
+  <footer>
+
+    <div class="container footer-inner">
+
+      <span>© 2026 منصة الخدمات الطلابية</span>
+
+      <a
+        href="index.html"
+        style="color:var(--primary); font-weight:700;"
+      >
+        العودة إلى الرئيسية ←
+      </a>
+
+    </div>
+
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script type="module">
+
+    import { auth, db } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      collection,
+      addDoc,
+      doc,
+      getDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+    const form = document.getElementById("contactForm");
+
+    const notice = document.getElementById("accountNotice");
+
+    const result = document.getElementById("contactResult");
+
+    const sendButton = document.getElementById("sendButton");
+
+    const nameInput = document.getElementById("full-name");
+
+    const emailInput = document.getElementById("email");
+
+    const messageInput = document.getElementById("message");
+
+    let currentUser = null;
+    let profileData = {};
+
+    // انتظار التحقق من حالة تسجيل الدخول
+    function waitForAuth() {
+
+      return new Promise(resolve => {
+
+        const unsubscribe = onAuthStateChanged(auth, user => {
+
+          unsubscribe();
+          resolve(user);
+
+        });
+
+      });
+
+    }
+
+    // إظهار نتيجة الإرسال
+    function showResult(text, success = false) {
+
+      result.style.display = "block";
+
+      result.textContent = text;
+
+      result.style.color = success ? "#0d4d44" : "#991b1b";
+
+      result.style.background = success ? "#e6f3f1" : "#fee2e2";
+
+    }
+
+    // تجهيز الصفحة
+    async function initializePage() {
+
+      currentUser = await waitForAuth();
+
+      if (!currentUser) {
+
+        notice.textContent =
+          "يجب تسجيل الدخول أولاً حتى تتمكن من إرسال رسالة.";
+
+        const loginLink = document.createElement("a");
+
+        loginLink.href = "auth.html";
+        loginLink.textContent = " تسجيل الدخول / إنشاء حساب";
+
+        loginLink.style.textDecoration = "underline";
+
+        notice.appendChild(loginLink);
+
+        return;
+
+      }
+
+      // قراءة بيانات الملف الشخصي الخاص بالمستخدم
+      try {
+
+        const profileRef = doc(
+          db,
+          "users",
+          currentUser.uid
+        );
+
+        const profileSnapshot = await getDoc(profileRef);
+
+        if (profileSnapshot.exists()) {
+
+          profileData = profileSnapshot.data();
+
+        }
+
+      } catch (error) {
+
+        console.error("Profile data error:", error);
+
+      }
+
+      const name =
+        currentUser.displayName ||
+        profileData.name ||
+        "مستخدم";
+
+      const email =
+        currentUser.email || "";
+
+      nameInput.value = name;
+
+      emailInput.value = email;
+
+      notice.textContent =
+        `الحساب المسجل: ${name} (${email})`;
+
+      form.hidden = false;
+
+      if (typeof window.renderNavbar === "function") {
+
+        window.renderNavbar("contact_us");
+
+      }
+
+    }
+
+    // إرسال الرسالة إلى صندوق الأدمن
+    form.addEventListener("submit", async event => {
+
+      event.preventDefault();
+
+      if (!currentUser || !auth.currentUser) {
+
+        showResult("يجب تسجيل الدخول قبل إرسال الرسالة.");
+
+        return;
+
+      }
+
+      if (auth.currentUser.uid !== currentUser.uid) {
+
+        showResult("تغير الحساب المسجل. يرجى تحديث الصفحة.");
+
+        return;
+
+      }
+
+      const subject =
+        document.getElementById("subject").value;
+
+      const body =
+        messageInput.value.trim();
+
+      if (!subject || !body) {
+
+        showResult("يرجى كتابة موضوع الرسالة ونصها.");
+
+        return;
+
+      }
+
+      sendButton.disabled = true;
+
+      sendButton.textContent = "جارٍ إرسال الرسالة...";
+
+      try {
+
+        await addDoc(
+          collection(db, "adminMessages"),
+          {
+
+            type: "رسالة تواصل",
+
+            senderId: currentUser.uid,
+
+            senderName:
+              currentUser.displayName ||
+              profileData.name ||
+              "مستخدم",
+
+            senderEmail:
+              currentUser.email || "",
+
+            senderPhone:
+              profileData.phone || "",
+
+            subject: subject,
+
+            body: body,
+
+            read: false,
+
+            createdAt: serverTimestamp()
+
+          }
+        );
+
+        showResult(
+          "تم إرسال رسالتك بنجاح إلى صندوق رسائل الأدمن.",
+          true
+        );
+
+        messageInput.value = "";
+
+      } catch (error) {
+
+        console.error("Contact message error:", error);
+
+        showResult(
+          "تعذر إرسال الرسالة. تحقق من اتصالك بالإنترنت وحاول مرة أخرى."
+        );
+
+      } finally {
+
+        sendButton.disabled = false;
+
+        sendButton.textContent = "إرسال الرسالة إلى الأدمن";
+
+      }
+
+    });
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>

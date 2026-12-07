@@ -1,0 +1,388 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الخدمات | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main class="container" style="padding: 32px 0 56px;">
+
+    <div class="section-head">
+      <div>
+        <h2>جميع الخدمات الطلابية</h2>
+        <p class="desc">ابحث بالاسم أو فلتر حسب الفئة</p>
+      </div>
+
+      <span id="resultsCount" class="badge">0 خدمة</span>
+    </div>
+
+    <div class="filter-bar">
+
+      <input
+        type="text"
+        id="searchInput"
+        placeholder="ابحث باسم الخدمة أو الوصف أو مقدم الخدمة..."
+      />
+
+      <select id="catFilter">
+        <option value="الكل">كل الفئات</option>
+        <option value="دروس خصوصية">دروس خصوصية</option>
+        <option value="تصميم جرافيك">تصميم جرافيك</option>
+        <option value="طباعة">طباعة</option>
+        <option value="البرمجة والتطوير">البرمجة والتطوير</option>
+        <option value="التسويق الرقمي">التسويق الرقمي</option>
+        <option value="الكتابة والترجمة">الكتابة والترجمة</option>
+      </select>
+
+      <select id="sortFilter">
+        <option value="default">الترتيب الافتراضي</option>
+        <option value="rating-desc">الأعلى تقييماً</option>
+        <option value="price-asc">الأقل سعراً</option>
+        <option value="price-desc">الأعلى سعراً</option>
+      </select>
+
+    </div>
+
+    <div class="services-grid" id="servicesGrid">
+      <p class="desc">جاري تحميل الخدمات...</p>
+    </div>
+
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+
+      <span>© 2026 منصة الخدمات الطلابية</span>
+
+      <a
+        href="categories.html"
+        style="color: var(--primary); font-weight: 700;"
+      >
+        الانتقال إلى الفئات ←
+      </a>
+
+    </div>
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script type="module">
+
+    import { auth } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      getServices
+    } from "./store.js";
+
+    // عناصر الصفحة
+    const grid = document.getElementById("servicesGrid");
+    const resultsCount = document.getElementById("resultsCount");
+
+    const searchInput = document.getElementById("searchInput");
+    const catFilter = document.getElementById("catFilter");
+    const sortFilter = document.getElementById("sortFilter");
+
+    let allServices = [];
+
+    // انتظار حالة تسجيل الدخول
+    function waitForAuth() {
+      return new Promise(resolve => {
+
+        const unsubscribe = onAuthStateChanged(auth, user => {
+          unsubscribe();
+          resolve(user);
+        });
+
+      });
+    }
+
+    // إنشاء عنصر نصي آمن
+    function createElement(tag, className, text) {
+
+      const element = document.createElement(tag);
+
+      if (className) {
+        element.className = className;
+      }
+
+      element.textContent = text ?? "";
+
+      return element;
+    }
+
+    // إنشاء بطاقة الخدمة
+    function createServiceCard(service) {
+
+      const card = document.createElement("article");
+      card.className = "card";
+
+      const content = document.createElement("div");
+
+      const top = document.createElement("div");
+      top.className = "card-top";
+
+      top.appendChild(
+        createElement("span", "badge", service.category)
+      );
+
+      top.appendChild(
+        createElement(
+          "span",
+          "rating",
+          `★ ${Number(service.rating || 0).toFixed(1)}`
+        )
+      );
+
+      content.appendChild(top);
+
+      const title = createElement("h3", "", service.title);
+      title.style.marginTop = "10px";
+
+      content.appendChild(title);
+
+      const description = createElement(
+        "p",
+        "desc",
+        service.description
+      );
+
+      description.style.marginTop = "6px";
+
+      content.appendChild(description);
+
+      const provider = createElement(
+        "p",
+        "provider",
+        `مقدم الخدمة: ${service.provider || "غير محدد"}`
+      );
+
+      provider.style.marginTop = "10px";
+
+      content.appendChild(provider);
+
+      const footer = document.createElement("div");
+      footer.className = "card-footer";
+
+      footer.appendChild(
+        createElement(
+          "span",
+          "price",
+          `${Number(service.price || 0)} ج.م`
+        )
+      );
+
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+
+      const details = document.createElement("a");
+
+      details.href =
+        `service-details.html?id=${encodeURIComponent(service.id)}`;
+
+      details.className = "btn btn-outline btn-sm";
+      details.textContent = "التفاصيل";
+
+      const request = document.createElement("a");
+
+      request.href =
+        `request-service.html?id=${encodeURIComponent(service.id)}`;
+
+      request.className = "btn btn-primary btn-sm";
+      request.textContent = "اطلب الآن";
+
+      actions.append(details, request);
+
+      footer.appendChild(actions);
+
+      card.append(content, footer);
+
+      return card;
+    }
+
+    // عرض الخدمات
+    function renderList() {
+
+      const query = searchInput.value.trim().toLowerCase();
+
+      const category = catFilter.value;
+
+      const sort = sortFilter.value;
+
+      let filtered = allServices.filter(service => {
+
+        const title = String(service.title || "").toLowerCase();
+
+        const description = String(
+          service.description || ""
+        ).toLowerCase();
+
+        const provider = String(
+          service.provider || ""
+        ).toLowerCase();
+
+        const categoryMatch =
+          category === "الكل" || service.category === category;
+
+        const searchMatch =
+          !query ||
+          title.includes(query) ||
+          description.includes(query) ||
+          provider.includes(query);
+
+        return categoryMatch && searchMatch;
+
+      });
+
+      // الترتيب
+      if (sort === "rating-desc") {
+
+        filtered.sort(
+          (a, b) => Number(b.rating || 0) - Number(a.rating || 0)
+        );
+
+      } else if (sort === "price-asc") {
+
+        filtered.sort(
+          (a, b) => Number(a.price || 0) - Number(b.price || 0)
+        );
+
+      } else if (sort === "price-desc") {
+
+        filtered.sort(
+          (a, b) => Number(b.price || 0) - Number(a.price || 0)
+        );
+
+      }
+
+      resultsCount.textContent = `${filtered.length} خدمة`;
+
+      grid.replaceChildren();
+
+      if (filtered.length === 0) {
+
+        const empty = document.createElement("div");
+
+        empty.className = "empty-state";
+        empty.style.gridColumn = "1 / -1";
+
+        empty.appendChild(
+          createElement(
+            "h3",
+            "",
+            "لا توجد خدمات مطابقة للبحث"
+          )
+        );
+
+        grid.appendChild(empty);
+
+        return;
+      }
+
+      filtered.forEach(service => {
+
+        grid.appendChild(
+          createServiceCard(service)
+        );
+
+      });
+
+    }
+
+    // قراءة فلاتر الرابط
+    function readUrlFilters() {
+
+      const params = new URLSearchParams(
+        window.location.search
+      );
+
+      if (params.has("q")) {
+
+        searchInput.value = params.get("q");
+
+      }
+
+      if (params.has("cat")) {
+
+        const category = params.get("cat");
+
+        const optionExists = Array.from(
+          catFilter.options
+        ).some(option => option.value === category);
+
+        if (optionExists) {
+          catFilter.value = category;
+        }
+
+      }
+
+    }
+
+    // ربط أحداث البحث والفلاتر
+    searchInput.addEventListener("input", renderList);
+
+    catFilter.addEventListener("change", renderList);
+
+    sortFilter.addEventListener("change", renderList);
+
+    // تشغيل الصفحة
+    async function initializePage() {
+
+      const user = await waitForAuth();
+
+      if (!user) {
+
+        location.replace("auth.html");
+
+        return;
+      }
+
+      if (typeof window.renderNavbar === "function") {
+
+        window.renderNavbar("services");
+
+      }
+
+      try {
+
+        readUrlFilters();
+
+        allServices = await getServices();
+
+        renderList();
+
+      } catch (error) {
+
+        console.error("Services loading error:", error);
+
+        grid.replaceChildren(
+          createElement(
+            "p",
+            "desc",
+            "حدث خطأ أثناء تحميل الخدمات. حاول مرة أخرى."
+          )
+        );
+
+        resultsCount.textContent = "تعذر التحميل";
+
+      }
+
+    }
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,362 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>طلب خدمة | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main class="container">
+
+    <div class="form-card">
+
+      <h2 style="text-align: center; margin-bottom: 14px;">
+        طلب خدمة
+      </h2>
+
+      <p
+        id="selectedInfo"
+        style="text-align:center; color: var(--primary); font-weight:700; margin-bottom:14px;"
+      ></p>
+
+      <form id="serviceForm">
+
+        <div class="input-group">
+          <label for="studentName">اسم الطالب</label>
+          <input type="text" id="studentName" readonly />
+        </div>
+
+        <div class="input-group">
+          <label for="studentEmail">البريد الإلكتروني</label>
+          <input type="email" id="studentEmail" readonly />
+        </div>
+
+        <div class="input-group">
+          <label for="serviceCategory">فئة الخدمة</label>
+
+          <select id="serviceCategory" required>
+            <option value="">اختر فئة الخدمة</option>
+            <option value="دروس خصوصية">دروس خصوصية</option>
+            <option value="تصميم جرافيك">تصميم جرافيك</option>
+            <option value="طباعة">طباعة</option>
+            <option value="البرمجة والتطوير">البرمجة والتطوير</option>
+            <option value="التسويق الرقمي">التسويق الرقمي</option>
+            <option value="الكتابة والترجمة">الكتابة والترجمة</option>
+          </select>
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="requestDetails">تفاصيل الطلب</label>
+
+          <textarea
+            id="requestDetails"
+            rows="6"
+            placeholder="اكتب تفاصيل الخدمة التي تحتاجها..."
+            required
+          ></textarea>
+
+        </div>
+
+        <button
+          type="submit"
+          id="submitButton"
+          class="btn btn-primary"
+          style="width: 100%;"
+        >
+          إرسال الطلب
+        </button>
+
+      </form>
+
+      <div id="message" style="margin-top: 18px;"></div>
+
+    </div>
+
+  </main>
+
+  <footer>
+
+    <div class="container footer-inner">
+
+      <span>© 2026 منصة الخدمات الطلابية</span>
+
+      <a
+        href="services.html"
+        style="color: var(--primary); font-weight: 700;"
+      >
+        العودة للخدمات ←
+      </a>
+
+    </div>
+
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script type="module">
+
+    import { auth, db } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      collection,
+      addDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+    import {
+      getServiceById
+    } from "./store.js";
+
+    const form = document.getElementById("serviceForm");
+    const message = document.getElementById("message");
+    const submitButton = document.getElementById("submitButton");
+
+    const studentName = document.getElementById("studentName");
+    const studentEmail = document.getElementById("studentEmail");
+    const serviceCategory = document.getElementById("serviceCategory");
+    const requestDetails = document.getElementById("requestDetails");
+    const selectedInfo = document.getElementById("selectedInfo");
+
+    let currentUser = null;
+    let chosenService = null;
+
+    // انتظار تسجيل الدخول
+    function waitForAuth() {
+
+      return new Promise(resolve => {
+
+        const unsubscribe = onAuthStateChanged(auth, user => {
+
+          unsubscribe();
+          resolve(user);
+
+        });
+
+      });
+
+    }
+
+    // إظهار الرسائل
+    function showMessage(text, success = false) {
+
+      message.replaceChildren();
+
+      const box = document.createElement("div");
+
+      box.textContent = text;
+
+      box.style.textAlign = "center";
+      box.style.padding = "12px";
+      box.style.borderRadius = "10px";
+      box.style.fontWeight = "bold";
+      box.style.fontSize = "16px";
+
+      if (success) {
+
+        box.style.color = "#0d4d44";
+        box.style.background = "#e6f3f1";
+
+      } else {
+
+        box.style.color = "#991b1b";
+        box.style.background = "#fee2e2";
+
+      }
+
+      message.appendChild(box);
+
+    }
+
+    // تجهيز بيانات الطالب والخدمة
+    async function initializePage() {
+
+      currentUser = await waitForAuth();
+
+      if (!currentUser) {
+
+        location.replace("auth.html");
+        return;
+
+      }
+
+      if (typeof window.renderNavbar === "function") {
+
+        window.renderNavbar("request-service");
+
+      }
+
+      studentName.value =
+        currentUser.displayName || "طالب";
+
+      studentEmail.value =
+        currentUser.email || "";
+
+      const id = new URLSearchParams(
+        window.location.search
+      ).get("id");
+
+      if (id) {
+
+        try {
+
+          chosenService = await getServiceById(id);
+
+          if (!chosenService) {
+
+            showMessage("الخدمة المطلوبة غير موجودة أو تم حذفها.");
+
+            return;
+
+          }
+
+          selectedInfo.textContent =
+            `الخدمة المختارة: ${chosenService.title} (${chosenService.price} ج.م)`;
+
+          const categoryOption = Array.from(
+            serviceCategory.options
+          ).find(option =>
+            option.value === chosenService.category
+          );
+
+          if (categoryOption) {
+
+            serviceCategory.value = chosenService.category;
+
+          }
+
+          requestDetails.value =
+            `أرغب في طلب خدمة: ${chosenService.title}\n`;
+
+        } catch (error) {
+
+          console.error(error);
+
+          showMessage("تعذر تحميل بيانات الخدمة.");
+
+          return;
+
+        }
+
+      }
+
+      form.addEventListener("submit", submitRequest);
+
+    }
+
+    // إرسال الطلب إلى Firestore
+    async function submitRequest(event) {
+
+      event.preventDefault();
+
+      if (!currentUser || !auth.currentUser) {
+
+        showMessage("يجب تسجيل الدخول قبل إرسال الطلب.");
+
+        return;
+
+      }
+
+      const category = serviceCategory.value;
+      const details = requestDetails.value.trim();
+
+      if (!category || !details) {
+
+        showMessage("يرجى إدخال جميع البيانات المطلوبة.");
+
+        return;
+
+      }
+
+      submitButton.disabled = true;
+      submitButton.textContent = "جارٍ إرسال الطلب...";
+
+      try {
+
+        await addDoc(
+          collection(db, "serviceRequests"),
+          {
+
+            userId: currentUser.uid,
+
+            studentName:
+              currentUser.displayName || "طالب",
+
+            email:
+              currentUser.email || "",
+
+            serviceId:
+              chosenService ? chosenService.id : null,
+
+            serviceTitle:
+              chosenService ? chosenService.title : "طلب خدمة عام",
+
+            category: category,
+
+            details: details,
+
+            status: "pending",
+
+            createdAt: serverTimestamp()
+
+          }
+        );
+
+        showMessage(
+          "تم إرسال طلبك بنجاح، وسيتمكن الأدمن من مراجعته.",
+          true
+        );
+
+        form.reset();
+
+        studentName.value =
+          currentUser.displayName || "طالب";
+
+        studentEmail.value =
+          currentUser.email || "";
+
+        if (chosenService) {
+
+          serviceCategory.value =
+            chosenService.category;
+
+          requestDetails.value =
+            `أرغب في طلب خدمة: ${chosenService.title}\n`;
+
+        }
+
+      } catch (error) {
+
+        console.error("Request submission error:", error);
+
+        showMessage(
+          "حدث خطأ أثناء إرسال الطلب. يرجى المحاولة مرة أخرى."
+        );
+
+      } finally {
+
+        submitButton.disabled = false;
+        submitButton.textContent = "إرسال الطلب";
+
+      }
+
+    }
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>

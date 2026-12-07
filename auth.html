@@ -1,0 +1,651 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول / إنشاء حساب | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main class="container">
+
+    <div class="form-card">
+
+      <div style="display:flex; gap:10px; margin-bottom:20px;">
+
+        <button
+          type="button"
+          class="btn btn-primary"
+          id="btnLoginTab"
+          style="flex:1;"
+          onclick="switchAuth('login')">
+          تسجيل الدخول
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-outline"
+          id="btnSignupTab"
+          style="flex:1;"
+          onclick="switchAuth('signup')">
+          إنشاء حساب جديد
+        </button>
+
+      </div>
+
+      <div
+        id="alertBox"
+        style="display:none; padding:12px; border-radius:10px; margin-bottom:14px; font-weight:700;">
+      </div>
+
+      <div
+        id="verifyBox"
+        style="display:none; background:#f4f8f7; border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:18px;">
+
+        <h3 style="color:var(--primary); margin-bottom:6px;">
+          تأكيد البريد الإلكتروني
+        </h3>
+
+        <p class="desc" style="margin-bottom:10px;">
+          افتح رسالة Firebase التي وصلتك واضغط رابط تأكيد البريد الإلكتروني،
+          ثم ارجع إلى الموقع وسجّل الدخول.
+        </p>
+
+      </div>
+
+      <!-- تسجيل الدخول -->
+
+      <form id="loginForm">
+
+        <div class="input-group">
+
+          <label for="loginEmail">البريد الإلكتروني</label>
+
+          <input
+            type="email"
+            id="loginEmail"
+            autocomplete="username"
+            required />
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="loginPass">كلمة المرور</label>
+
+          <input
+            type="password"
+            id="loginPass"
+            autocomplete="current-password"
+            required />
+
+        </div>
+
+        <button
+          type="submit"
+          id="loginButton"
+          class="btn btn-primary"
+          style="width:100%;">
+          تسجيل الدخول
+        </button>
+
+        <button
+          type="button"
+          id="resendBtn"
+          class="btn btn-outline"
+          style="width:100%; margin-top:10px;">
+          إعادة إرسال رسالة التأكيد
+        </button>
+
+      </form>
+
+      <!-- إنشاء حساب -->
+
+      <form id="signupForm" style="display:none;">
+
+        <div class="input-group">
+
+          <label for="regName">الاسم الكامل</label>
+
+          <input
+            type="text"
+            id="regName"
+            autocomplete="name"
+            maxlength="100"
+            required />
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="regEmail">البريد الإلكتروني</label>
+
+          <input
+            type="email"
+            id="regEmail"
+            autocomplete="email"
+            required />
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="regMajor">القسم / الكلية</label>
+
+          <input
+            type="text"
+            id="regMajor"
+            placeholder="مثال: تكنولوجيا المعلومات"
+            maxlength="100"
+            required />
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="regPhone">رقم الهاتف</label>
+
+          <input
+            type="tel"
+            id="regPhone"
+            placeholder="010xxxxxxxx"
+            maxlength="20"
+            required />
+
+        </div>
+
+        <div class="input-group">
+
+          <label for="regPass">كلمة المرور</label>
+
+          <input
+            type="password"
+            id="regPass"
+            minlength="6"
+            autocomplete="new-password"
+            required />
+
+        </div>
+
+        <button
+          type="submit"
+          id="signupButton"
+          class="btn btn-primary"
+          style="width:100%;">
+          إنشاء الحساب وإرسال رسالة التأكيد
+        </button>
+
+      </form>
+
+    </div>
+
+  </main>
+
+  <footer>
+
+    <div class="container footer-inner">
+      <span>© 2026 منصة الخدمات الطلابية</span>
+    </div>
+
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script>
+    window.renderNavbar("auth");
+  </script>
+
+  <script type="module">
+
+    // Firebase Authentication
+    import { auth, db } from "./firebase-config.js";
+
+    import {
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      sendEmailVerification,
+      reload,
+      signOut,
+      setPersistence,
+      browserLocalPersistence,
+      updateProfile
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    // Firestore
+    import {
+      doc,
+      setDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+    // معرف حساب الأدمن
+    const ADMIN_UID = "gRTUWsE3e4gD3O1M7g0gEZvcIQW2";
+
+    const alertBox = document.getElementById("alertBox");
+    const verifyBox = document.getElementById("verifyBox");
+
+    const loginForm = document.getElementById("loginForm");
+    const signupForm = document.getElementById("signupForm");
+
+    const loginButton = document.getElementById("loginButton");
+    const signupButton = document.getElementById("signupButton");
+    const resendButton = document.getElementById("resendBtn");
+
+    // عرض الرسائل
+    function showAlert(message, success = true) {
+
+      alertBox.style.display = "block";
+
+      alertBox.style.background =
+        success ? "#e6f3f1" : "#fef2f2";
+
+      alertBox.style.color =
+        success ? "#0d4d44" : "#dc2626";
+
+      alertBox.textContent = message;
+
+    }
+
+    // التبديل بين النموذجين
+    window.switchAuth = (mode) => {
+
+      const login = mode === "login";
+
+      loginForm.style.display = login ? "block" : "none";
+      signupForm.style.display = login ? "none" : "block";
+
+      document.getElementById("btnLoginTab").className =
+        login ? "btn btn-primary" : "btn btn-outline";
+
+      document.getElementById("btnSignupTab").className =
+        login ? "btn btn-outline" : "btn btn-primary";
+
+      alertBox.style.display = "none";
+
+    };
+
+    // منع التحويل إلى صفحات خارج الموقع
+    function getSafeNext() {
+
+      const next = new URLSearchParams(location.search).get("next");
+
+      if (
+        next &&
+        /^[a-zA-Z0-9_-]+\.html(?:\?.*)?$/.test(next) &&
+        !next.startsWith("auth.html")
+      ) {
+        return next;
+      }
+
+      return "profile.html";
+
+    }
+
+    // رسائل أخطاء Firebase
+    function friendlyError(code) {
+
+      const errors = {
+
+        "auth/email-already-in-use":
+          "هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب جديد.",
+
+        "auth/invalid-email":
+          "صيغة البريد الإلكتروني غير صحيحة.",
+
+        "auth/weak-password":
+          "كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.",
+
+        "auth/invalid-credential":
+          "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+
+        "auth/user-not-found":
+          "لا يوجد حساب بهذا البريد الإلكتروني.",
+
+        "auth/wrong-password":
+          "كلمة المرور غير صحيحة.",
+
+        "auth/too-many-requests":
+          "محاولات كثيرة. حاول مرة أخرى لاحقاً.",
+
+        "auth/network-request-failed":
+          "تعذر الاتصال بالإنترنت. تحقق من الاتصال وحاول مجدداً.",
+
+        "auth/operation-not-allowed":
+          "فعّل تسجيل الدخول بالبريد وكلمة المرور من Firebase Console.",
+
+        "auth/unauthorized-domain":
+          "هذا النطاق غير مسموح به في Firebase Authentication.",
+
+        "permission-denied":
+          "لا توجد صلاحية لحفظ البيانات. راجع قواعد Firestore."
+
+      };
+
+      return errors[code] ||
+        "حدث خطأ أثناء العملية. حاول مرة أخرى.";
+
+    }
+
+    // إعداد جلسة تسجيل الدخول
+    await setPersistence(auth, browserLocalPersistence);
+
+    auth.languageCode = "ar";
+
+    // =====================================
+    // إنشاء حساب جديد
+    // =====================================
+
+    signupForm.addEventListener("submit", async (event) => {
+
+      event.preventDefault();
+
+      const name =
+        document.getElementById("regName").value.trim();
+
+      const email =
+        document.getElementById("regEmail").value.trim().toLowerCase();
+
+      const major =
+        document.getElementById("regMajor").value.trim();
+
+      const phone =
+        document.getElementById("regPhone").value.trim();
+
+      const password =
+        document.getElementById("regPass").value;
+
+      if (!name || !email || !major || !phone || !password) {
+
+        showAlert("يرجى ملء جميع البيانات.", false);
+        return;
+
+      }
+
+      signupButton.disabled = true;
+      signupButton.textContent = "جارٍ إنشاء الحساب...";
+
+      let createdUser = null;
+
+      try {
+
+        // إنشاء الحساب في Firebase Authentication
+        const credential = await createUserWithEmailAndPassword(
+          auth,
+          email,
+          password
+        );
+
+        createdUser = credential.user;
+
+        // حفظ اسم المستخدم في Firebase Authentication
+        await updateProfile(createdUser, {
+          displayName: name
+        });
+
+        // حفظ بيانات المستخدم في Firestore
+        await setDoc(
+          doc(db, "users", createdUser.uid),
+          {
+
+            name: name,
+            email: email,
+            major: major,
+            phone: phone,
+            createdAt: serverTimestamp()
+
+          }
+        );
+
+        // إرسال رسالة تأكيد البريد
+        await sendEmailVerification(createdUser);
+
+        // تسجيل الخروج حتى يتم تأكيد البريد
+        await signOut(auth);
+
+        document.getElementById("loginEmail").value = email;
+
+        document.getElementById("loginPass").value = "";
+
+        verifyBox.style.display = "block";
+
+        window.switchAuth("login");
+
+        verifyBox.style.display = "block";
+
+        showAlert(
+          "تم إنشاء حسابك وحفظ بياناتك وإرسال رسالة التأكيد إلى بريدك الإلكتروني."
+        );
+
+      } catch (error) {
+
+        console.error("Signup error:", error);
+
+        // إذا فشلت العملية بعد إنشاء الحساب، نسجل الخروج
+        if (createdUser && auth.currentUser) {
+
+          await signOut(auth).catch(() => {});
+
+        }
+
+        showAlert(friendlyError(error.code), false);
+
+      } finally {
+
+        signupButton.disabled = false;
+
+        signupButton.textContent =
+          "إنشاء الحساب وإرسال رسالة التأكيد";
+
+      }
+
+    });
+
+    // =====================================
+    // تسجيل الدخول
+    // =====================================
+
+    loginForm.addEventListener("submit", async (event) => {
+
+      event.preventDefault();
+
+      const email =
+        document.getElementById("loginEmail").value.trim().toLowerCase();
+
+      const password =
+        document.getElementById("loginPass").value;
+
+      loginButton.disabled = true;
+      loginButton.textContent = "جارٍ تسجيل الدخول...";
+
+      try {
+
+        // تسجيل الدخول
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          email,
+          password
+        );
+
+        // تحديث بيانات المستخدم من Firebase
+        await reload(credential.user);
+
+        const user = credential.user;
+
+        // التحقق من الأدمن
+        const isAdmin = user.uid === ADMIN_UID;
+
+        // المستخدم العادي يجب أن يؤكد البريد
+        if (!isAdmin && !user.emailVerified) {
+
+          try {
+
+            await sendEmailVerification(user);
+
+          } catch (verificationError) {
+
+            console.error(
+              "Verification email error:",
+              verificationError
+            );
+
+          }
+
+          await signOut(auth);
+
+          verifyBox.style.display = "block";
+
+          showAlert(
+            "بريدك الإلكتروني غير مؤكد. تحقق من بريدك ثم حاول تسجيل الدخول مرة أخرى.",
+            false
+          );
+
+          return;
+
+        }
+
+        // لا نعتمد على localStorage لتحديد صلاحيات الحساب
+        // Firebase Authentication هو مصدر حالة تسجيل الدخول
+
+        location.replace(getSafeNext());
+
+      } catch (error) {
+
+        console.error("Login error:", error);
+
+        showAlert(friendlyError(error.code), false);
+
+      } finally {
+
+        loginButton.disabled = false;
+        loginButton.textContent = "تسجيل الدخول";
+
+      }
+
+    });
+
+    // =====================================
+    // إعادة إرسال رسالة تأكيد البريد
+    // =====================================
+
+    resendButton.addEventListener("click", async () => {
+
+      const email =
+        document.getElementById("loginEmail").value.trim().toLowerCase();
+
+      const password =
+        document.getElementById("loginPass").value;
+
+      if (!email || !password) {
+
+        showAlert(
+          "اكتب البريد الإلكتروني وكلمة المرور أولاً.",
+          false
+        );
+
+        return;
+
+      }
+
+      resendButton.disabled = true;
+      resendButton.textContent = "جارٍ الإرسال...";
+
+      try {
+
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          email,
+          password
+        );
+
+        await reload(credential.user);
+
+        const user = credential.user;
+
+        // الأدمن لا يحتاج إلى تأكيد البريد
+        if (user.uid === ADMIN_UID) {
+
+          await signOut(auth);
+
+          showAlert(
+            "حساب الأدمن لا يحتاج إلى تأكيد البريد الإلكتروني."
+          );
+
+          return;
+
+        }
+
+        // التأكد من حالة البريد
+        if (user.emailVerified) {
+
+          await signOut(auth);
+
+          showAlert(
+            "بريدك الإلكتروني مؤكد بالفعل. يمكنك تسجيل الدخول."
+          );
+
+          return;
+
+        }
+
+        // إرسال رسالة جديدة
+        await sendEmailVerification(user);
+
+        await signOut(auth);
+
+        verifyBox.style.display = "block";
+
+        showAlert(
+          "تم إرسال رسالة تأكيد جديدة. راجع صندوق الوارد والبريد غير الهام."
+        );
+
+      } catch (error) {
+
+        console.error("Resend verification error:", error);
+
+        showAlert(friendlyError(error.code), false);
+
+      } finally {
+
+        resendButton.disabled = false;
+
+        resendButton.textContent =
+          "إعادة إرسال رسالة التأكيد";
+
+      }
+
+    });
+
+    // =====================================
+    // رسائل الحالة عند فتح الصفحة
+    // =====================================
+
+    const params = new URLSearchParams(location.search);
+
+    if (params.has("unverified")) {
+
+      verifyBox.style.display = "block";
+
+      showAlert(
+        "يجب تأكيد بريدك الإلكتروني أولاً قبل دخول الموقع.",
+        false
+      );
+
+    }
+
+    if (params.has("setup")) {
+
+      showAlert(
+        "الموقع غير متاح بعد. يجب إكمال إعداد Firebase أولاً.",
+        false
+      );
+
+    }
+
+  </script>
+
+</body>
+</html>

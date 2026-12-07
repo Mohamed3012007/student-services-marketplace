@@ -1,0 +1,393 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الفئات | منصة الخدمات الطلابية</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main class="container" style="padding: 32px 0 56px;">
+
+    <div class="section-head">
+
+      <div>
+        <h2>تصفح الخدمات حسب الفئة</h2>
+        <p class="desc">
+          اختر الفئة لعرض الخدمات المتاحة
+        </p>
+      </div>
+
+      <span id="catCount" class="badge">جاري التحميل...</span>
+
+    </div>
+
+    <div class="category-pills" id="categoryPills">
+
+      <button type="button" class="pill-btn active" data-category="الكل">
+        الكل
+      </button>
+
+      <button type="button" class="pill-btn" data-category="دروس خصوصية">
+        دروس خصوصية
+      </button>
+
+      <button type="button" class="pill-btn" data-category="تصميم جرافيك">
+        تصميم جرافيك
+      </button>
+
+      <button type="button" class="pill-btn" data-category="طباعة">
+        طباعة
+      </button>
+
+      <button type="button" class="pill-btn" data-category="البرمجة والتطوير">
+        البرمجة والتطوير
+      </button>
+
+      <button type="button" class="pill-btn" data-category="التسويق الرقمي">
+        التسويق الرقمي
+      </button>
+
+      <button type="button" class="pill-btn" data-category="الكتابة والترجمة">
+        الكتابة والترجمة
+      </button>
+
+    </div>
+
+    <div class="services-grid" id="catGrid"></div>
+
+  </main>
+
+  <footer>
+
+    <div class="container footer-inner">
+
+      <span>© 2026 منصة الخدمات الطلابية</span>
+
+      <a
+        href="services.html"
+        style="color: var(--primary); font-weight: 700;"
+      >
+        العودة للخدمات ←
+      </a>
+
+    </div>
+
+  </footer>
+
+  <script src="nav.js"></script>
+
+  <script type="module">
+
+    import { auth } from "./firebase-config.js";
+
+    import {
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+    import {
+      getServices,
+      isAdmin,
+      deleteServiceById
+    } from "./store.js";
+
+    const grid = document.getElementById("catGrid");
+    const catCount = document.getElementById("catCount");
+    const categoryPills = document.getElementById("categoryPills");
+
+    let allServices = [];
+    let currentCat = "الكل";
+    let adminMode = false;
+
+    // انتظار تسجيل الدخول
+    function waitForAuth() {
+
+      return new Promise(resolve => {
+
+        const unsubscribe = onAuthStateChanged(auth, user => {
+
+          unsubscribe();
+          resolve(user);
+
+        });
+
+      });
+
+    }
+
+    // إنشاء عنصر آمن
+    function createElement(tag, className, text) {
+
+      const element = document.createElement(tag);
+
+      if (className) {
+        element.className = className;
+      }
+
+      element.textContent = text ?? "";
+
+      return element;
+
+    }
+
+    // عرض رسالة
+    function showMessage(text) {
+
+      grid.replaceChildren();
+
+      const empty = createElement(
+        "div",
+        "empty-state",
+        text
+      );
+
+      empty.style.gridColumn = "1 / -1";
+
+      grid.appendChild(empty);
+
+    }
+
+    // إنشاء بطاقة خدمة
+    function createServiceCard(service) {
+
+      const article = document.createElement("article");
+      article.className = "card";
+
+      const content = document.createElement("div");
+
+      const top = document.createElement("div");
+      top.className = "card-top";
+
+      top.append(
+        createElement("span", "badge", service.category || "غير مصنف"),
+        createElement(
+          "span",
+          "rating",
+          `★ ${Number(service.rating || 0).toFixed(1)}`
+        )
+      );
+
+      const title = createElement(
+        "h3",
+        "",
+        service.title || "خدمة بدون عنوان"
+      );
+
+      title.style.marginTop = "10px";
+
+      const description = createElement(
+        "p",
+        "desc",
+        service.description || ""
+      );
+
+      description.style.marginTop = "6px";
+
+      const provider = createElement(
+        "p",
+        "provider",
+        `مقدم الخدمة: ${service.provider || "غير محدد"}`
+      );
+
+      provider.style.marginTop = "10px";
+
+      content.append(top, title, description, provider);
+
+      const footer = document.createElement("div");
+      footer.className = "card-footer";
+
+      footer.appendChild(
+        createElement(
+          "span",
+          "price",
+          `${Number(service.price || 0)} ج.م`
+        )
+      );
+
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+
+      const detailsLink = document.createElement("a");
+
+      detailsLink.href =
+        `service-details.html?id=${encodeURIComponent(service.id)}`;
+
+      detailsLink.className = "btn btn-outline btn-sm";
+      detailsLink.textContent = "التفاصيل";
+
+      const requestLink = document.createElement("a");
+
+      requestLink.href =
+        `request-service.html?id=${encodeURIComponent(service.id)}`;
+
+      requestLink.className = "btn btn-primary btn-sm";
+      requestLink.textContent = "اطلب";
+
+      actions.append(detailsLink, requestLink);
+
+      // زر الحذف للأدمن فقط
+      if (adminMode) {
+
+        const deleteButton = document.createElement("button");
+
+        deleteButton.type = "button";
+        deleteButton.className = "btn btn-danger btn-sm";
+        deleteButton.textContent = "حذف";
+
+        deleteButton.addEventListener("click", async () => {
+
+          await handleDelete(service.id, deleteButton);
+
+        });
+
+        actions.appendChild(deleteButton);
+
+      }
+
+      footer.appendChild(actions);
+
+      article.append(content, footer);
+
+      return article;
+
+    }
+
+    // عرض الخدمات حسب الفئة
+    function renderCat(category) {
+
+      currentCat = category;
+
+      const filteredServices = allServices.filter(service => {
+
+        return category === "الكل" ||
+          service.category === category;
+
+      });
+
+      catCount.textContent =
+        `${filteredServices.length} خدمة`;
+
+      grid.replaceChildren();
+
+      if (!filteredServices.length) {
+
+        showMessage("لا توجد خدمات في هذه الفئة حالياً.");
+
+        return;
+
+      }
+
+      filteredServices.forEach(service => {
+
+        grid.appendChild(createServiceCard(service));
+
+      });
+
+    }
+
+    // تغيير الفئة
+    categoryPills.addEventListener("click", event => {
+
+      const button = event.target.closest("[data-category]");
+
+      if (!button) return;
+
+      categoryPills
+        .querySelectorAll(".pill-btn")
+        .forEach(item => item.classList.remove("active"));
+
+      button.classList.add("active");
+
+      renderCat(button.dataset.category);
+
+    });
+
+    // حذف الخدمة
+    async function handleDelete(id, button) {
+
+      if (!adminMode) return;
+
+      const confirmed = confirm(
+        "هل أنت متأكد من حذف هذه الخدمة؟ لا يمكن التراجع عن هذا الإجراء."
+      );
+
+      if (!confirmed) return;
+
+      button.disabled = true;
+      button.textContent = "جارٍ الحذف...";
+
+      try {
+
+        await deleteServiceById(id);
+
+        allServices = allServices.filter(
+          service => service.id !== id
+        );
+
+        renderCat(currentCat);
+
+      } catch (error) {
+
+        console.error("Delete service error:", error);
+
+        alert("تعذر حذف الخدمة. تحقق من صلاحياتك واتصالك.");
+
+        button.disabled = false;
+        button.textContent = "حذف";
+
+      }
+
+    }
+
+    // تشغيل الصفحة
+    async function initializePage() {
+
+      const user = await waitForAuth();
+
+      if (!user) {
+
+        location.replace("auth.html");
+        return;
+
+      }
+
+      if (typeof window.renderNavbar === "function") {
+
+        window.renderNavbar("categories");
+
+      }
+
+      adminMode = isAdmin();
+
+      try {
+
+        allServices = await getServices();
+
+        renderCat("الكل");
+
+      } catch (error) {
+
+        console.error("Load categories error:", error);
+
+        catCount.textContent = "خطأ";
+
+        showMessage(
+          "حدث خطأ أثناء تحميل الخدمات. يرجى المحاولة مرة أخرى."
+        );
+
+      }
+
+    }
+
+    initializePage();
+
+  </script>
+
+  <script type="module" src="firebase-session.js"></script>
+
+</body>
+</html>
